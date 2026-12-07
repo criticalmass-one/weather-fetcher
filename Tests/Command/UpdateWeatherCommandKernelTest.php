@@ -60,4 +60,13 @@ final class UpdateWeatherCommandKernelTest extends KernelTestCase
         self::assertSame($container->get(WeatherForecastRetrieverInterface::class), $reflection->getProperty('weatherForecastRetriever')->getValue($command));
         self::assertSame($container->get(WeatherPusherInterface::class), $reflection->getProperty('weatherPusher')->getValue($command));
     }
+
+    #[Test]
+    public function environmentNeverPointsAtTheRealCriticalmassHost(): void
+    {
+        self::bootKernel();
+
+        self::assertSame('https://criticalmass.test/', $_SERVER['CRITICALMASS_HOSTNAME'] ?? $_ENV['CRITICALMASS_HOSTNAME'] ?? null);
+        self::assertSame('test', $_SERVER['OWM_API_KEY'] ?? $_ENV['OWM_API_KEY'] ?? null);
+    }
 }
