@@ -18,3 +18,8 @@ var
 /var/
 /vendor/
 ###< symfony/framework-bundle ###
+
+# The webserver hardening rules are part of the application and must stay
+# tracked even when a global gitignore excludes .htaccess.
+!.htaccess
+!/public/.htaccess
