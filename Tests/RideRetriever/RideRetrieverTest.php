@@ -224,4 +224,14 @@ final class RideRetrieverTest extends TestCase
             self::assertCount(2, $this->requests);
         }
     }
+
+    #[Test]
+    public function clientVerifiesTlsCertificates(): void
+    {
+        $options = Fixtures::httpClientDefaultOptions(new RideRetriever(new CriticalSerializer(), self::HOSTNAME));
+
+        self::assertTrue($options['verify_peer']);
+        self::assertTrue($options['verify_host']);
+        self::assertSame(self::HOSTNAME, $options['base_uri']);
+    }
 }

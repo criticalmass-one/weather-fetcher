@@ -170,4 +170,42 @@ final class WeatherPusherTest extends TestCase
 
         $pusher->pushWeather(new Weather());
     }
+
+    #[Test]
+    public function clientVerifiesTlsCertificatesAndLimitsRedirects(): void
+    {
+        $options = Fixtures::httpClientDefaultOptions(new WeatherPusher(new CriticalSerializer(), self::HOSTNAME));
+
+        self::assertTrue($options['verify_peer']);
+        self::assertTrue($options['verify_host']);
+        self::assertSame(3, $options['max_redirects']);
+        self::assertSame(self::HOSTNAME, $options['base_uri']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function untrustedSlugs(): iterable
+    {
+        yield 'path traversal' => ['../admin', 'https://criticalmass.test/api/..%2Fadmin/2026-06-26/weather'];
+        yield 'extra path segment' => ['hamburg/ride', 'https://criticalmass.test/api/hamburg%2Fride/2026-06-26/weather'];
+        yield 'query string' => ['hamburg?x=1', 'https://criticalmass.test/api/hamburg%3Fx%3D1/2026-06-26/weather'];
+        yield 'fragment' => ['hamburg#x', 'https://criticalmass.test/api/hamburg%23x/2026-06-26/weather'];
+        yield 'umlaut' => ['lüneburg', 'https://criticalmass.test/api/l%C3%BCneburg/2026-06-26/weather'];
+    }
+
+    /**
+     * The slug comes from the API response; it must stay a single path segment of the
+     * weather endpoint and never steer the PUT elsewhere.
+     */
+    #[Test]
+    #[DataProvider('untrustedSlugs')]
+    public function citySlugIsPercentEncodedIntoASinglePathSegment(string $slug, string $expectedUrl): void
+    {
+        $pusher = $this->createPusher(new MockResponse('', ['http_code' => 201]));
+
+        $pusher->pushWeather(Fixtures::weather(Fixtures::ride(citySlug: $slug)));
+
+        self::assertSame($expectedUrl, $this->requests[0]['url']);
+    }
 }

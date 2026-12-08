@@ -180,4 +180,20 @@ final class Fixtures
         $reflection = new \ReflectionProperty($object, $property);
         $reflection->setValue($object, $value);
     }
+
+    public static function getPrivateProperty(object $object, string $property): mixed
+    {
+        return (new \ReflectionProperty($object, $property))->getValue($object);
+    }
+
+    /**
+     * Default request options of the HttpClient a service builds in its constructor
+     * (CurlHttpClient, AmpHttpClient and NativeHttpClient all keep them in $defaultOptions).
+     *
+     * @return array<string, mixed>
+     */
+    public static function httpClientDefaultOptions(object $service): array
+    {
+        return self::getPrivateProperty(self::getPrivateProperty($service, 'client'), 'defaultOptions');
+    }
 }
