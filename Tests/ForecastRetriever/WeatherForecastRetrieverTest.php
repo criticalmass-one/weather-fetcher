@@ -171,16 +171,38 @@ final class WeatherForecastRetrieverTest extends TestCase
     }
 
     #[Test]
-    public function zeroCoordinatesAreValidCoordinates(): void
+    public function zeroZeroMeansNoMeetingPointAndIsNotRequested(): void
     {
-        $retriever = $this->createRetriever([new MockResponse(Fixtures::forecastXml([['day' => '2026-06-26', 'symbolNumber' => 800]]))]);
+        // criticalmass.in delivers rides without a meeting point with latitude 0.0 and longitude 0.0.
+        $retriever = $this->createRetriever([]);
 
-        $weatherList = $retriever->retrieveWeatherForecastsForRideList([Fixtures::ride(dateTime: '2026-06-26 19:00:00', latitude: 0.0, longitude: 0.0)]);
+        $weatherList = $retriever->retrieveWeatherForecastsForRideList([
+            Fixtures::ride(dateTime: '2026-06-26 19:00:00', latitude: 0.0, longitude: 0.0),
+            Fixtures::ride(dateTime: '2026-06-26 19:00:00', latitude: -0.0, longitude: 0.0),
+        ]);
 
-        self::assertCount(1, $this->requestedUrls);
-        self::assertStringContainsString('lat=0&lon=0', $this->requestedUrls[0]);
-        self::assertCount(1, $weatherList);
-        self::assertSame(800, $weatherList[0]->getWeatherCode());
+        self::assertSame([], $weatherList);
+        self::assertSame([], $this->requestedUrls);
+        self::assertSame([], $this->alerts);
+    }
+
+    #[Test]
+    public function singleZeroCoordinateIsAValidCoordinate(): void
+    {
+        $retriever = $this->createRetriever([
+            new MockResponse(Fixtures::forecastXml([['day' => '2026-06-26', 'symbolNumber' => 800]])),
+            new MockResponse(Fixtures::forecastXml([['day' => '2026-06-26', 'symbolNumber' => 801]])),
+        ]);
+
+        $weatherList = $retriever->retrieveWeatherForecastsForRideList([
+            Fixtures::ride(citySlug: 'equator', dateTime: '2026-06-26 19:00:00', latitude: 0.0, longitude: 32.58),
+            Fixtures::ride(citySlug: 'greenwich', dateTime: '2026-06-26 19:00:00', latitude: 51.48, longitude: 0.0),
+        ]);
+
+        self::assertCount(2, $this->requestedUrls);
+        self::assertStringContainsString('lat=0&lon=32.58', $this->requestedUrls[0]);
+        self::assertStringContainsString('lat=51.48&lon=0', $this->requestedUrls[1]);
+        self::assertSame([800, 801], array_map(static fn (Weather $weather): int => $weather->getWeatherCode(), $weatherList));
     }
 
     #[Test]
