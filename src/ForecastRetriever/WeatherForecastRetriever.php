@@ -12,13 +12,22 @@ class WeatherForecastRetriever extends AbstractWeatherForecastRetriever
 {
     protected function getCoord(Ride $ride): ?array
     {
-        if (null === $ride->getLatitude() || null === $ride->getLongitude()) {
+        $latitude = $ride->getLatitude();
+        $longitude = $ride->getLongitude();
+
+        if (null === $latitude || null === $longitude) {
+            return null;
+        }
+
+        // criticalmass.in stores a ride without a meeting point as 0.0/0.0 (the default of its Ride entity),
+        // so this point in the Gulf of Guinea means "no location". A single 0.0 (equator, prime meridian) is valid.
+        if (0.0 === $latitude && 0.0 === $longitude) {
             return null;
         }
 
         return [
-            'lat' => $ride->getLatitude(),
-            'lon' => $ride->getLongitude(),
+            'lat' => $latitude,
+            'lon' => $longitude,
         ];
     }
 
