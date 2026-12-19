@@ -10,16 +10,17 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 class WeatherPusher implements WeatherPusherInterface
 {
+    private const string TOKEN_HEADER = 'X-Criticalmass-Token';
+
     private HttpClientInterface $client;
 
     public function __construct(
         private CriticalSerializerInterface $serializer,
-        string $criticalmassHostname
+        string $criticalmassHostname,
+        private string $criticalmassToken = '',
     ) {
         $this->client = HttpClient::create([
             'base_uri' => $criticalmassHostname,
-            'verify_peer' => false,
-            'verify_host' => false,
             'max_redirects' => 20,
         ]);
     }
@@ -29,6 +30,9 @@ class WeatherPusher implements WeatherPusherInterface
         $apiUrl = sprintf('/api/%s/%s/weather', $weather->getRide()->getCity()->getMainSlug()->getSlug(), $weather->getRide()->getDateTime()->format('Y-m-d'));
 
         $response = $this->client->request('PUT', $apiUrl, [
+            // Ein leeres Token schickt keine Kopfzeile; criticalmass.in lehnt den
+            // Schreibzugriff dann mit 401 ab.
+            'headers' => '' === $this->criticalmassToken ? [] : [self::TOKEN_HEADER => $this->criticalmassToken],
             'body' => $this->serializer->serialize($weather, 'json'),
         ]);
 

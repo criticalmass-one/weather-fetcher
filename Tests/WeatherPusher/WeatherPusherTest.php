@@ -18,7 +18,7 @@ final class WeatherPusherTest extends TestCase
 {
     private const string HOSTNAME = 'https://criticalmass.test/';
 
-    /** @var list<array{method: string, url: string, body: string}> */
+    /** @var list<array{method: string, url: string, body: string, headers: array<string, list<string>>}> */
     private array $requests = [];
 
     protected function setUp(): void
@@ -26,12 +26,12 @@ final class WeatherPusherTest extends TestCase
         $this->requests = [];
     }
 
-    private function createPusher(MockResponse $response): WeatherPusher
+    private function createPusher(MockResponse $response, string $token = ''): WeatherPusher
     {
-        $pusher = new WeatherPusher(new CriticalSerializer(), self::HOSTNAME);
+        $pusher = new WeatherPusher(new CriticalSerializer(), self::HOSTNAME, $token);
 
         $client = new MockHttpClient(function (string $method, string $url, array $options) use ($response): MockResponse {
-            $this->requests[] = ['method' => $method, 'url' => $url, 'body' => (string) $options['body']];
+            $this->requests[] = ['method' => $method, 'url' => $url, 'body' => (string) $options['body'], 'headers' => $options['normalized_headers']];
 
             return $response;
         }, self::HOSTNAME);
@@ -52,6 +52,26 @@ final class WeatherPusherTest extends TestCase
         self::assertCount(1, $this->requests);
         self::assertSame('PUT', $this->requests[0]['method']);
         self::assertSame('https://criticalmass.test/api/hamburg/2026-06-26/weather', $this->requests[0]['url']);
+    }
+
+    #[Test]
+    public function sendsTheServiceTokenAsHeader(): void
+    {
+        $pusher = $this->createPusher(new MockResponse('', ['http_code' => 201]), 'geheim');
+
+        $pusher->pushWeather(Fixtures::weather());
+
+        self::assertSame(['X-Criticalmass-Token: geheim'], $this->requests[0]['headers']['x-criticalmass-token']);
+    }
+
+    #[Test]
+    public function sendsNoTokenHeaderWithoutToken(): void
+    {
+        $pusher = $this->createPusher(new MockResponse('', ['http_code' => 201]));
+
+        $pusher->pushWeather(Fixtures::weather());
+
+        self::assertArrayNotHasKey('x-criticalmass-token', $this->requests[0]['headers']);
     }
 
     #[Test]
