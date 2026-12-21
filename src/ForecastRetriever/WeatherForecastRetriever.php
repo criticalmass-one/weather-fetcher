@@ -57,12 +57,35 @@ class WeatherForecastRetriever implements WeatherForecastRetrieverInterface
                 ],
             ])->toArray();
 
-            return WeatherFactory::createWeather($forecast, $ride->getDateTime()->format('Y-m-d'), $ride);
+            return WeatherFactory::createWeather($forecast, self::localDate($ride->getDateTime(), $forecast), $ride);
         } catch (\Throwable $e) {
             $this->logger->alert(sprintf('Cannot retrieve weather data: %s (Code %s).', $e->getMessage(), $e->getCode()));
         }
 
         return null;
+    }
+
+    /**
+     * The daily values are local days (timezone=auto), the ride time is UTC: an evening ride in
+     * New York starts on the next UTC day and would otherwise get tomorrow's weather.
+     *
+     * @param array<string, mixed> $forecast
+     */
+    private static function localDate(\DateTimeInterface $rideDateTime, array $forecast): string
+    {
+        $local = \DateTimeImmutable::createFromInterface($rideDateTime);
+
+        try {
+            if (is_string($forecast['timezone'] ?? null)) {
+                $local = $local->setTimezone(new \DateTimeZone($forecast['timezone']));
+            }
+        } catch (\Exception) {
+            if (is_int($forecast['utc_offset_seconds'] ?? null)) {
+                $local = $local->setTimezone(new \DateTimeZone('UTC'))->modify(sprintf('%+d seconds', $forecast['utc_offset_seconds']));
+            }
+        }
+
+        return $local->format('Y-m-d');
     }
 
     public function retrieveWeatherForecastsForRideList(array $rideList = []): array

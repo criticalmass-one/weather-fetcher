@@ -156,4 +156,23 @@ final class WeatherForecastRetrieverTest extends TestCase
         self::assertCount(1, $this->alerts);
         self::assertStringContainsString('503', $this->alerts[0]);
     }
+
+    #[Test]
+    public function anEveningRideInAmericaGetsTheWeatherOfItsLocalDay(): void
+    {
+        $forecast = Fixtures::openMeteo([
+            ['day' => '2026-12-25', 'code' => 0],
+            ['day' => '2026-12-26', 'code' => 71],
+        ]);
+        $forecast['timezone'] = 'America/New_York';
+        $retriever = $this->createRetriever([new JsonMockResponse($forecast)]);
+        $ride = Fixtures::ride(citySlug: 'new-york', latitude: 40.7, longitude: -74.0);
+        $ride->setDateTime(new \DateTime('2026-12-26 00:00:00', new \DateTimeZone('UTC')));
+
+        $weatherList = $retriever->retrieveWeatherForecastsForRideList([$ride]);
+
+        self::assertCount(1, $weatherList);
+        self::assertSame(800, $weatherList[0]->getWeatherCode());
+        self::assertSame('2026-12-25', $weatherList[0]->getWeatherDateTime()->format('Y-m-d'));
+    }
 }
