@@ -4,119 +4,113 @@ namespace App\WeatherFactory;
 
 use App\Entity\Ride;
 use App\Entity\Weather;
-use Cmfcmf\OpenWeatherMap\Forecast;
+use App\OpenMeteo\WeatherCode;
 
+/**
+ * Builds a Weather for one day out of an Open-Meteo forecast response. Morning, day,
+ * evening and night are the local temperatures at 6, 12, 18 and 23 o'clock; humidity,
+ * pressure and clouds are the means of the day's hours.
+ */
 class WeatherFactory implements WeatherFactoryInterface
 {
+    private const array HOURS = ['morning' => 6, 'day' => 12, 'evening' => 18, 'night' => 23];
+
     private function __construct()
     {
-        
     }
 
-    public static function createWeather(Forecast $owmWeather, Ride $ride): Weather
+    /**
+     * @param array<string, mixed> $forecast decoded Open-Meteo response
+     * @param string               $date     local date (Y-m-d) of the ride
+     */
+    public static function createWeather(array $forecast, string $date, Ride $ride): ?Weather
     {
-        $weather = static::createEntity();
+        $daily = $forecast['daily'] ?? [];
+        $index = array_search($date, $daily['time'] ?? [], true);
 
-        $weather = static::assignProperties($weather, $owmWeather);
+        if (false === $index) {
+            return null;
+        }
 
-        $weather->setJson(static::createJson($owmWeather));
+        $value = static fn (string $key): mixed => $daily[$key][$index] ?? null;
+        $hours = self::hoursOf($forecast['hourly'] ?? [], $date);
 
-        $weather
+        $weather = (new Weather())
+            ->setRide($ride)
             ->setCreationDateTime(new \DateTime())
-            ->setRide($ride);
+            ->setWeatherDateTime(new \DateTime($date . ' 00:00:00', new \DateTimeZone('UTC')))
+            ->setTemperatureMin(self::float($value('temperature_2m_min')))
+            ->setTemperatureMax(self::float($value('temperature_2m_max')))
+            ->setTemperatureMorning(self::float($hours['temperature_2m'][self::HOURS['morning']] ?? null))
+            ->setTemperatureDay(self::float($hours['temperature_2m'][self::HOURS['day']] ?? null))
+            ->setTemperatureEvening(self::float($hours['temperature_2m'][self::HOURS['evening']] ?? null))
+            ->setTemperatureNight(self::float($hours['temperature_2m'][self::HOURS['night']] ?? null))
+            ->setPressure(self::mean($hours['pressure_msl'] ?? []))
+            ->setHumidity(self::mean($hours['relative_humidity_2m'] ?? []))
+            ->setClouds(self::mean($hours['cloud_cover'] ?? []))
+            ->setPrecipitation(self::float($value('precipitation_sum')))
+            ->setWindSpeed(self::float($value('wind_speed_10m_max')))
+            ->setWindDirection(self::float($value('wind_direction_10m_dominant')));
+
+        $code = $value('weather_code');
+        $translation = null === $code ? null : WeatherCode::translate((int) $code);
+
+        if (null !== $translation) {
+            [$owmId, $icon, $description] = $translation;
+
+            $weather
+                ->setWeatherCode($owmId)
+                ->setWeatherIcon($icon)
+                ->setWeather($description)
+                ->setWeatherDescription($description);
+        }
+
+        $weather->setJson(json_encode([
+            'source' => 'open-meteo',
+            'date' => $date,
+            'daily' => array_combine(array_keys($daily), array_map(static fn (array $values): mixed => $values[$index] ?? null, $daily)),
+            'hourly' => $hours,
+        ], JSON_THROW_ON_ERROR));
 
         return $weather;
     }
 
-    protected static function createEntity(): Weather
+    /**
+     * @param array<string, list<mixed>> $hourly
+     *
+     * @return array<string, array<int, mixed>> per variable: hour of day => value
+     */
+    private static function hoursOf(array $hourly, string $date): array
     {
-        return new Weather();
-    }
+        $result = [];
 
-    protected static function getBaseMapping(): array
-    {
-        return [
-            'setWeatherDateTime' => ['time', 'from'],
-            'setWeatherCode' => ['weather', 'id'],
-        ];
-    }
-
-    protected static function createMapping(Weather $weather): array
-    {
-        $reflection = new \ReflectionClass($weather);
-
-        $mapping = static::getBaseMapping();
-
-        foreach ($reflection->getMethods() as $method) {
-            $methodName = $method->getShortName();
-
-            if (array_key_exists($methodName, $mapping)) {
+        foreach ($hourly['time'] ?? [] as $i => $time) {
+            if (!str_starts_with((string) $time, $date . 'T')) {
                 continue;
             }
 
-            if (0 !== strpos($methodName, 'set')) {
-                continue;
-            }
+            $hour = (int) substr((string) $time, 11, 2);
 
-            preg_match_all('/([A-Z][a-z]+)/', $methodName, $matches);
-
-            $path = array_map('strtolower', $matches[0]);
-
-            $mapping[$methodName] = $path;
-        }
-
-        return $mapping;
-    }
-
-    protected static function assignProperties(Weather $weather, Forecast $owmWeather): Weather
-    {
-        $mapping = static::createMapping($weather);
-
-        foreach ($mapping as $methodName => $path) {
-            $weather = static::assignProperty($weather, $owmWeather, $methodName, $path);
-        }
-
-        return $weather;
-    }
-
-    protected static function assignProperty(Weather $weather, Forecast $owmWeather, string $methodName, array $path): Weather
-    {
-        if (2 === count($path)) {
-            [$prop1, $prop2] = $path;
-
-            if (property_exists($owmWeather, $prop1) && property_exists($owmWeather->{$prop1}, $prop2)) {
-                if (is_object($owmWeather->{$prop1}->{$prop2}) && method_exists($owmWeather->{$prop1}->{$prop2}, 'getValue')) {
-                    $weather->$methodName($owmWeather->{$prop1}->{$prop2}->getValue());
-                } elseif (is_string($owmWeather->{$prop1}->{$prop2}) || is_int($owmWeather->{$prop1}->{$prop2}) || is_float($owmWeather->{$prop1}->{$prop2})) {
-                    $weather->$methodName($owmWeather->{$prop1}->{$prop2});
-                } elseif ($owmWeather->{$prop1}->{$prop2} instanceof \DateTimeInterface) {
-                    $weather->$methodName($owmWeather->{$prop1}->{$prop2});
+            foreach ($hourly as $key => $values) {
+                if ('time' !== $key) {
+                    $result[$key][$hour] = $values[$i] ?? null;
                 }
             }
         }
 
-        if (1 === count($path)) {
-            [$prop1] = $path;
-
-            if (property_exists($owmWeather, $prop1)) {
-                if (is_object($owmWeather->{$prop1}) && method_exists($owmWeather->{$prop1}, 'getValue')) {
-                    $weather->$methodName($owmWeather->{$prop1}->getValue());
-                } elseif (is_string($owmWeather->{$prop1}) || is_int($owmWeather->{$prop1})) {
-                    $weather->$methodName($owmWeather->{$prop1});
-                } elseif ($owmWeather->{$prop1} instanceof \Cmfcmf\OpenWeatherMap\Util\Weather) {
-                    $weather
-                        ->setWeatherCode($owmWeather->{$prop1}->id)
-                        ->setWeather($owmWeather->{$prop1}->description)
-                        ->setWeatherIcon($owmWeather->{$prop1}->icon);
-                }
-            }
-        }
-
-        return $weather;
+        return $result;
     }
 
-    private static function createJson(Forecast $owmWeather): string
+    private static function float(mixed $value): ?float
     {
-        return json_encode($owmWeather);
+        return is_int($value) || is_float($value) ? (float) $value : null;
+    }
+
+    /** @param array<int, mixed> $values */
+    private static function mean(array $values): ?float
+    {
+        $numbers = array_filter($values, static fn (mixed $value): bool => is_int($value) || is_float($value));
+
+        return [] === $numbers ? null : round(array_sum($numbers) / count($numbers), 2);
     }
 }

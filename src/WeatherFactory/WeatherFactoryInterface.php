@@ -4,9 +4,9 @@ namespace App\WeatherFactory;
 
 use App\Entity\Ride;
 use App\Entity\Weather;
-use Cmfcmf\OpenWeatherMap\Forecast;
 
 interface WeatherFactoryInterface
 {
-    public static function createWeather(Forecast $owmWeather, Ride $ride): Weather;
+    /** @param array<string, mixed> $forecast */
+    public static function createWeather(array $forecast, string $date, Ride $ride): ?Weather;
 }
