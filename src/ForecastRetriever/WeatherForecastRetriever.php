@@ -44,6 +44,12 @@ class WeatherForecastRetriever implements WeatherForecastRetrieverInterface
             return null;
         }
 
+        // criticalmass.in stores a ride without a meeting point as 0.0/0.0 (the default of its Ride entity),
+        // so this point in the Gulf of Guinea means "no location". A single 0.0 (equator, prime meridian) is valid.
+        if (0.0 === $ride->getLatitude() && 0.0 === $ride->getLongitude()) {
+            return null;
+        }
+
         try {
             $forecast = $this->httpClient->request('GET', self::API_URL, [
                 'query' => [

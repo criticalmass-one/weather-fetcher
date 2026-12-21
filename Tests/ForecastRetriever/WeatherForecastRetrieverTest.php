@@ -109,14 +109,37 @@ final class WeatherForecastRetrieverTest extends TestCase
     }
 
     #[Test]
-    public function zeroCoordinatesAreValidCoordinates(): void
+    public function zeroZeroMeansNoMeetingPointAndIsNotRequested(): void
     {
-        $retriever = $this->createRetriever([new JsonMockResponse(Fixtures::openMeteo([['day' => '2026-06-26']]))]);
+        // criticalmass.in delivers rides without a meeting point with latitude 0.0 and longitude 0.0.
+        $retriever = $this->createRetriever([]);
 
-        $weatherList = $retriever->retrieveWeatherForecastsForRideList([Fixtures::ride(latitude: 0.0, longitude: 0.0)]);
+        $weatherList = $retriever->retrieveWeatherForecastsForRideList([
+            Fixtures::ride(latitude: 0.0, longitude: 0.0),
+            Fixtures::ride(latitude: -0.0, longitude: 0.0),
+        ]);
 
-        self::assertStringContainsString('latitude=0&longitude=0', $this->requestedUrls[0]);
-        self::assertCount(1, $weatherList);
+        self::assertSame([], $weatherList);
+        self::assertSame([], $this->requestedUrls);
+        self::assertSame([], $this->alerts);
+    }
+
+    #[Test]
+    public function singleZeroCoordinateIsAValidCoordinate(): void
+    {
+        $retriever = $this->createRetriever([
+            new JsonMockResponse(Fixtures::openMeteo([['day' => '2026-06-26', 'code' => 0]])),
+            new JsonMockResponse(Fixtures::openMeteo([['day' => '2026-06-26', 'code' => 1]])),
+        ]);
+
+        $weatherList = $retriever->retrieveWeatherForecastsForRideList([
+            Fixtures::ride(citySlug: 'equator', latitude: 0.0, longitude: 32.58),
+            Fixtures::ride(citySlug: 'greenwich', latitude: 51.48, longitude: 0.0),
+        ]);
+
+        self::assertStringContainsString('latitude=0&longitude=32.58', $this->requestedUrls[0]);
+        self::assertStringContainsString('latitude=51.48&longitude=0', $this->requestedUrls[1]);
+        self::assertSame([800, 801], array_map(static fn (Weather $weather): int => $weather->getWeatherCode(), $weatherList));
     }
 
     #[Test]
