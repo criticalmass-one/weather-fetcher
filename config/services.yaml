@@ -13,7 +13,6 @@ services:
         autowire: true      # Automatically injects dependencies in your services.
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
         bind:
-            $owmApiKey: '%env(OWM_API_KEY)%'
             $criticalmassHostname: '%env(CRITICALMASS_HOSTNAME)%'
             $criticalmassToken: '%env(CRITICALMASS_API_TOKEN)%'
 

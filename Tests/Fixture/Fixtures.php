@@ -6,11 +6,9 @@ use App\Entity\City;
 use App\Entity\CitySlug;
 use App\Entity\Ride;
 use App\Entity\Weather;
-use Cmfcmf\OpenWeatherMap\Forecast;
-use Cmfcmf\OpenWeatherMap\WeatherForecast;
 
 /**
- * Deterministic builders for entities and OpenWeatherMap payloads used across the suite.
+ * Deterministic builders for entities and Open-Meteo payloads used across the suite.
  */
 final class Fixtures
 {
@@ -79,100 +77,51 @@ final class Fixtures
     }
 
     /**
-     * Builds an OpenWeatherMap "daily forecast" XML document with one <time> element per day.
+     * Builds an Open-Meteo forecast response with one daily entry per day and 24 hourly
+     * entries for each of them.
      *
      * @param array<int, array<string, mixed>> $days each item: ['day' => 'Y-m-d', ...optional overrides]
+     *
+     * @return array<string, mixed>
      */
-    public static function forecastXml(array $days): string
+    public static function openMeteo(array $days): array
     {
-        $times = '';
+        $daily = ['time' => []];
+        $hourly = ['time' => [], 'temperature_2m' => [], 'relative_humidity_2m' => [], 'pressure_msl' => [], 'cloud_cover' => []];
 
         foreach ($days as $day) {
-            $day += [
+            $d = $day + [
                 'day' => '2026-06-26',
-                'symbolNumber' => 500,
-                'symbolName' => 'light rain',
-                'symbolVar' => '10d',
-                'precipitation' => 0.25,
-                'windDeg' => 315,
-                'windSpeed' => 4.38,
-                'tempDay' => 20.5,
+                'code' => 61,
                 'tempMin' => 12.5,
                 'tempMax' => 21.0,
-                'tempNight' => 13.0,
-                'tempEve' => 18.0,
-                'tempMorn' => 14.0,
-                'pressure' => 1013.25,
-                'humidity' => 70,
-                'clouds' => 92,
-                'withWindDirection' => true,
+                'precipitation' => 0.25,
+                'windSpeed' => 4.38,
+                'windDirection' => 315,
+                'temperatures' => [],
+                'humidity' => 80,
+                'pressure' => 1012.5,
+                'clouds' => 90,
             ];
 
-            $windDirection = $day['withWindDirection']
-                ? sprintf('<windDirection deg="%s" code="NW" name="Northwest"></windDirection>', $day['windDeg'])
-                : '';
+            $daily['time'][] = $d['day'];
+            $daily['weather_code'][] = $d['code'];
+            $daily['temperature_2m_max'][] = $d['tempMax'];
+            $daily['temperature_2m_min'][] = $d['tempMin'];
+            $daily['precipitation_sum'][] = $d['precipitation'];
+            $daily['wind_speed_10m_max'][] = $d['windSpeed'];
+            $daily['wind_direction_10m_dominant'][] = $d['windDirection'];
 
-            $times .= sprintf(
-                '<time day="%s">
-                    <symbol number="%s" name="%s" var="%s"></symbol>
-                    <precipitation value="%s" type="rain"></precipitation>
-                    %s
-                    <windSpeed mps="%s" name="Gentle Breeze"></windSpeed>
-                    <temperature day="%s" min="%s" max="%s" night="%s" eve="%s" morn="%s"></temperature>
-                    <pressure unit="hPa" value="%s"></pressure>
-                    <humidity value="%s" unit="%%"></humidity>
-                    <clouds value="overcast clouds" all="%s" unit="%%"></clouds>
-                </time>',
-                $day['day'],
-                $day['symbolNumber'],
-                $day['symbolName'],
-                $day['symbolVar'],
-                $day['precipitation'],
-                $windDirection,
-                $day['windSpeed'],
-                $day['tempDay'],
-                $day['tempMin'],
-                $day['tempMax'],
-                $day['tempNight'],
-                $day['tempEve'],
-                $day['tempMorn'],
-                $day['pressure'],
-                $day['humidity'],
-                $day['clouds'],
-            );
+            for ($hour = 0; $hour < 24; ++$hour) {
+                $hourly['time'][] = sprintf('%sT%02d:00', $d['day'], $hour);
+                $hourly['temperature_2m'][] = $d['temperatures'][$hour] ?? 15.0;
+                $hourly['relative_humidity_2m'][] = $d['humidity'];
+                $hourly['pressure_msl'][] = $d['pressure'];
+                $hourly['cloud_cover'][] = $d['clouds'];
+            }
         }
 
-        return sprintf(
-            '<weatherdata>
-                <location>
-                    <name>Hamburg</name>
-                    <type></type>
-                    <country>DE</country>
-                    <timezone></timezone>
-                    <location altitude="0" latitude="53.55" longitude="9.99" geobase="geonames" geobaseid="2911298"></location>
-                </location>
-                <credit></credit>
-                <meta>
-                    <lastupdate></lastupdate>
-                    <calctime>0.0215</calctime>
-                    <nextupdate></nextupdate>
-                </meta>
-                <sun rise="2026-06-26T03:00:00" set="2026-06-26T19:50:00"></sun>
-                <forecast>%s</forecast>
-            </weatherdata>',
-            $times,
-        );
-    }
-
-    /**
-     * @param array<int, array<string, mixed>> $days
-     */
-    public static function forecast(array $days, string $units = 'metric'): Forecast
-    {
-        $weatherForecast = new WeatherForecast(new \SimpleXMLElement(self::forecastXml($days)), $units, 5);
-        $weatherForecast->rewind();
-
-        return $weatherForecast->current();
+        return ['latitude' => 53.55, 'longitude' => 9.99, 'timezone' => 'Europe/Berlin', 'daily' => $daily, 'hourly' => $hourly];
     }
 
     public static function setPrivateProperty(object $object, string $property, mixed $value): void

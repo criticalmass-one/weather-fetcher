@@ -67,6 +67,5 @@ final class UpdateWeatherCommandKernelTest extends KernelTestCase
         self::bootKernel();
 
         self::assertSame('https://criticalmass.test/', $_SERVER['CRITICALMASS_HOSTNAME'] ?? $_ENV['CRITICALMASS_HOSTNAME'] ?? null);
-        self::assertSame('test', $_SERVER['OWM_API_KEY'] ?? $_ENV['OWM_API_KEY'] ?? null);
     }
 }
