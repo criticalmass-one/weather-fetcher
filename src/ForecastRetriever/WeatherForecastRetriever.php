@@ -40,13 +40,7 @@ class WeatherForecastRetriever implements WeatherForecastRetrieverInterface
 
     protected function retrieveWeather(Ride $ride): ?Weather
     {
-        if (null === $ride->getLatitude() || null === $ride->getLongitude()) {
-            return null;
-        }
-
-        // criticalmass.in stores a ride without a meeting point as 0.0/0.0 (the default of its Ride entity),
-        // so this point in the Gulf of Guinea means "no location". A single 0.0 (equator, prime meridian) is valid.
-        if (0.0 === $ride->getLatitude() && 0.0 === $ride->getLongitude()) {
+        if (!$ride->providesCoordinates()) {
             return null;
         }
 

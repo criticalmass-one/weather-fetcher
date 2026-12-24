@@ -88,4 +88,18 @@ class Ride
     {
         return $this->longitude;
     }
+
+    /**
+     * Deliberately not named has/is/get: the serializer would add it to the payload sent to the api.
+     */
+    public function providesCoordinates(): bool
+    {
+        if (null === $this->latitude || null === $this->longitude) {
+            return false;
+        }
+
+        // criticalmass.in stores a ride without a meeting point as 0.0/0.0 (the default of its Ride entity),
+        // so this point in the Gulf of Guinea means "no location". A single 0.0 (equator, prime meridian) is valid.
+        return 0.0 !== $this->latitude || 0.0 !== $this->longitude;
+    }
 }

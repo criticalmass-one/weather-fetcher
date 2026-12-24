@@ -232,7 +232,7 @@ final class UpdateWeatherCommandTest extends TestCase
     }
 
     #[Test]
-    public function stillSucceedsWhenNothingCouldBePushed(): void
+    public function failsWhenNothingCouldBePushed(): void
     {
         $ride = Fixtures::ride();
         $this->rideRetriever = $this->createStub(RideRetrieverInterface::class);
@@ -244,9 +244,39 @@ final class UpdateWeatherCommandTest extends TestCase
 
         $exitCode = $this->execute(['from' => '2026-06-26']);
 
-        self::assertSame(Command::SUCCESS, $exitCode);
+        self::assertSame(Command::FAILURE, $exitCode);
         self::assertStringNotContainsString('Pushed', $this->display());
         self::assertStringContainsString('Could not push 1 weather data items to api', $this->display());
+    }
+
+    #[Test]
+    public function failsWhenNoForecastCouldBeRetrieved(): void
+    {
+        $this->rideRetriever = $this->createStub(RideRetrieverInterface::class);
+        $this->rideRetriever->method('retrieveRides')->willReturn([
+            Fixtures::ride(),
+            Fixtures::ride(latitude: null, longitude: null),
+        ]);
+
+        $exitCode = $this->execute(['from' => '2026-06-26']);
+
+        self::assertSame(Command::FAILURE, $exitCode);
+        self::assertStringContainsString('No weather data was pushed for 1 rides with coordinates', $this->display());
+    }
+
+    #[Test]
+    public function succeedsWhenNoRideHasCoordinates(): void
+    {
+        $this->rideRetriever = $this->createStub(RideRetrieverInterface::class);
+        $this->rideRetriever->method('retrieveRides')->willReturn([
+            Fixtures::ride(latitude: null, longitude: null),
+            Fixtures::ride(latitude: 0.0, longitude: 0.0),
+        ]);
+
+        $exitCode = $this->execute(['from' => '2026-06-26']);
+
+        self::assertSame(Command::SUCCESS, $exitCode);
+        self::assertStringNotContainsString('No weather data was pushed', $this->display());
     }
 
     #[Test]
@@ -315,7 +345,7 @@ final class UpdateWeatherCommandTest extends TestCase
 
         $exitCode = $this->execute(['from' => '2026-06-26']);
 
-        self::assertSame(Command::SUCCESS, $exitCode);
+        self::assertSame(Command::FAILURE, $exitCode);
         self::assertStringContainsString('Client error pushing weather for Hamburg: HTTP 404 returned', $this->display());
         self::assertStringContainsString('Could not push 1 weather data items to api', $this->display());
     }

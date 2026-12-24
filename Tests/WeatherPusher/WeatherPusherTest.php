@@ -18,7 +18,7 @@ final class WeatherPusherTest extends TestCase
 {
     private const string HOSTNAME = 'https://criticalmass.test/';
 
-    /** @var list<array{method: string, url: string, body: string, headers: array<string, list<string>>}> */
+    /** @var list<array{method: string, url: string, body: string, headers: array<string, list<string>>, maxRedirects: int}> */
     private array $requests = [];
 
     protected function setUp(): void
@@ -31,7 +31,7 @@ final class WeatherPusherTest extends TestCase
         $pusher = new WeatherPusher(new CriticalSerializer(), self::HOSTNAME, $token);
 
         $client = new MockHttpClient(function (string $method, string $url, array $options) use ($response): MockResponse {
-            $this->requests[] = ['method' => $method, 'url' => $url, 'body' => (string) $options['body'], 'headers' => $options['normalized_headers']];
+            $this->requests[] = ['method' => $method, 'url' => $url, 'body' => (string) $options['body'], 'headers' => $options['normalized_headers'], 'maxRedirects' => $options['max_redirects']];
 
             return $response;
         }, self::HOSTNAME);
@@ -62,6 +62,7 @@ final class WeatherPusherTest extends TestCase
         $pusher->pushWeather(Fixtures::weather());
 
         self::assertSame(['X-Criticalmass-Token: geheim'], $this->requests[0]['headers']['x-criticalmass-token']);
+        self::assertSame(0, $this->requests[0]['maxRedirects']);
     }
 
     #[Test]

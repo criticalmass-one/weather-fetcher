@@ -49,6 +49,18 @@ final class RideTest extends TestCase
     }
 
     #[Test]
+    public function providesCoordinatesNeedsBothValuesAndIgnoresTheZeroPoint(): void
+    {
+        self::assertFalse((new Ride())->providesCoordinates());
+        self::assertFalse((new Ride())->setLatitude(53.55)->providesCoordinates());
+        self::assertFalse((new Ride())->setLongitude(9.99)->providesCoordinates());
+        self::assertFalse((new Ride())->setLatitude(0.0)->setLongitude(0.0)->providesCoordinates());
+        self::assertTrue((new Ride())->setLatitude(0.0)->setLongitude(9.99)->providesCoordinates());
+        self::assertTrue((new Ride())->setLatitude(51.48)->setLongitude(0.0)->providesCoordinates());
+        self::assertTrue((new Ride())->setLatitude(53.55)->setLongitude(9.99)->providesCoordinates());
+    }
+
+    #[Test]
     public function settersAreFluent(): void
     {
         $ride = new Ride();
