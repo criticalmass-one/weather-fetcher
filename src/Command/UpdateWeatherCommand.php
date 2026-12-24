@@ -126,6 +126,15 @@ class UpdateWeatherCommand extends Command
             $io->error(sprintf('Could not push %d weather data items to api', count($weatherList) - $successCounter));
         }
 
+        // Rides without coordinates never get a forecast, so a range with only such rides is not a failure.
+        $expectedCounter = count(array_filter($rideList, static fn (Ride $ride): bool => $ride->providesCoordinates()));
+
+        if (0 === $successCounter && $expectedCounter > 0) {
+            $io->error(sprintf('No weather data was pushed for %d rides with coordinates', $expectedCounter));
+
+            return Command::FAILURE;
+        }
+
         return Command::SUCCESS;
     }
 }
