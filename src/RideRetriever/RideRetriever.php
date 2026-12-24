@@ -2,6 +2,7 @@
 
 namespace App\RideRetriever;
 
+use App\Api\ServiceToken;
 use App\Entity\Ride;
 use App\Serializer\CriticalSerializerInterface;
 use Symfony\Component\HttpClient\HttpClient;
@@ -13,7 +14,8 @@ class RideRetriever implements RideRetrieverInterface
 
     public function __construct(
         private readonly CriticalSerializerInterface $serializer,
-        string $criticalmassHostname
+        string $criticalmassHostname,
+        #[\SensitiveParameter] private readonly string $criticalmassToken = '',
     )
     {
         $this->client = HttpClient::create([
@@ -48,7 +50,7 @@ class RideRetriever implements RideRetrieverInterface
 
         $queryString = sprintf('/api/ride?%s', http_build_query($parameters));
 
-        $response = $this->client->request('GET', $queryString);
+        $response = $this->client->request('GET', $queryString, ServiceToken::requestOptions($this->criticalmassToken));
 
         $rawResponse = $response->getContent();
 
